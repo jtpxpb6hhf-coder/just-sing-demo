@@ -481,7 +481,7 @@ function drawGraph(force) {
 
 /* ---------- test skali głosu ---------- */
 const RT = { step: 0, lo: null, hi: null, holdStart: 0, holdNote: null, cand: null };
-const HOLD_MS = 1500;
+const HOLD_MS = 800;
 // typowe skale głosów (MIDI), orientacyjne – do weryfikacji przez Monikę
 const VOICES = [
   ['bas', 40, 64], ['baryton', 43, 67], ['tenor', 48, 72],
@@ -521,7 +521,7 @@ $('rStart').addEventListener('click', async () => {
   if (!mic.on && !(await micStart())) return;
   $('rResult').hidden = true; rangeStep(1); $('rNext').hidden = false;
   $('rStart').hidden = true;
-  toast('Zaśpiewaj najniższy wygodny dźwięk i trzymaj, aż pasek się zapełni.');
+  toast('Zaśpiewaj najniższy wygodny dźwięk i trzymaj chwilę, aż pasek się zapełni.');
 });
 $('rNext').addEventListener('click', () => {
   if (RT.step === 1) { RT.lo = RT.cand; rangeStep(2); }
