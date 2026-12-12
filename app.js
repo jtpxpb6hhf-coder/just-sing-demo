@@ -481,7 +481,7 @@ function drawGraph(force) {
 
 /* ---------- test skali głosu ---------- */
 const RT = { step: 0, lo: null, hi: null, holdStart: 0, holdNote: null, cand: null };
-const HOLD_MS = 800;
+const HOLD_MS = 1500;
 // typowe skale głosów (MIDI), orientacyjne – do weryfikacji przez Monikę
 const VOICES = [
   ['bas', 40, 64], ['baryton', 43, 67], ['tenor', 48, 72],
