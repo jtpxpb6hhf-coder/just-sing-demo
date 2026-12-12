@@ -1,0 +1,185 @@
+<!DOCTYPE html>
+<html lang="pl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Narzędzia wokalisty</title>
+<meta name="claude:search" content="Prototyp mobilnej aplikacji do nauki śpiewu z narzędziami: monitor intonacji z mikrofonu (nuta i odchylenie w centach z wykresem wysokości), test skali głosu, kamerton 440 lub 442 Hz, metronom i wysuwana klawiatura fortepianowa. Jasny, prosty interfejs w stylu aplikacji z dolnym paskiem zakładek. Podobne do tunera wokalnego lub stroika.">
+<meta name="theme-color" content="#ff6a3d">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-title" content="Śpiew">
+<link rel="manifest" href="manifest.json">
+<link rel="icon" href="icon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="icon-180.png">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;800&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="app.css">
+</head>
+<body>
+<header class="top">
+  <div class="brand"><span class="logo" aria-hidden="true"></span><b>Just Sing</b><small>prototyp</small></div>
+  <button id="a4Pill" class="pill" aria-label="Strój: zmień 440 lub 442 Hz">a¹ = <span id="a4Val">440</span> Hz</button>
+  <button id="setBtn" class="icon" aria-label="Ustawienia">
+    <svg viewBox="0 0 24 24" width="22" height="22"><path fill="currentColor" d="M3 6h12v2H3zm14 0h4v2h-4zm-2-2h2v6h-2zM3 16h4v2H3zm6 0h12v2H9zm-2-2h2v6H7z"/></svg>
+  </button>
+</header>
+
+<main>
+  <!-- MONITOR -->
+  <section id="v-monitor" class="view">
+    <div class="note-card">
+      <div class="note-main"><span id="mNote">–</span><small id="mAlt"></small></div>
+      <div class="note-hz"><span id="mHz">— Hz</span><span id="mCents" class="cents">0 ct</span></div>
+      <div class="meter" aria-hidden="true">
+        <div class="zone z-y"></div><div class="zone z-g"></div>
+        <div class="tick t0"></div>
+        <div id="mNeedle" class="needle"></div>
+        <span class="ml l">−50</span><span class="ml c">0</span><span class="ml r">+50</span>
+      </div>
+      <p id="mHint" class="hint">Włącz mikrofon i zaśpiewaj dowolny dźwięk na „a”.</p>
+    </div>
+    <canvas id="graph" class="graph" aria-label="Wykres wysokości głosu w czasie"></canvas>
+    <div class="row">
+      <button id="micBtn" class="primary big">Włącz mikrofon</button>
+    </div>
+    <div class="row small">
+      <label class="seg-label">Tolerancja
+        <span class="seg" id="tolSeg">
+          <button data-v="easy" class="on">Łagodna</button>
+          <button data-v="strict">Dokładna</button>
+        </span>
+      </label>
+    </div>
+    <p class="note-small">Łagodna: zielono do ±15 ct, żółto do ±30 ct. Dokładna: ±5 ct i ±12 ct. Progi do weryfikacji przez Monikę.</p>
+  </section>
+
+  <!-- TEST SKALI -->
+  <section id="v-range" class="view" hidden>
+    <h1>Test skali głosu</h1>
+    <ol class="steps" id="rSteps">
+      <li id="rs1" class="cur"><b>Najniższy dźwięk.</b> Zaśpiewaj na „a” najniższy dźwięk, który brzmi swobodnie, i trzymaj go ok. 2 sekund.</li>
+      <li id="rs2"><b>Najwyższy dźwięk.</b> Teraz najwyższy wygodny dźwięk, bez forsowania i bez krzyku. Też ok. 2 sekund.</li>
+      <li id="rs3"><b>Wynik.</b> Zobaczysz swoją skalę na klawiaturze.</li>
+    </ol>
+    <div class="live">
+      <div><small>Teraz słyszę</small><b id="rLive">–</b></div>
+      <div class="hold"><div id="rHold"></div></div>
+      <div><small id="rTargetLbl">Najniższy</small><b id="rBest">–</b></div>
+    </div>
+    <div class="row">
+      <button id="rStart" class="primary big">Zacznij test</button>
+      <button id="rNext" class="ghost" disabled hidden>Dalej</button>
+    </div>
+    <div id="rResult" class="result" hidden>
+      <div class="res-top">
+        <div><small>Twoja skala</small><b id="rRange">–</b></div>
+        <div><small>Rozpiętość</small><b id="rSpan">–</b></div>
+        <div><small>Typ głosu (orientacyjnie)</small><b id="rType">–</b></div>
+      </div>
+      <div id="rKeys" class="mini-keys" aria-label="Skala na klawiaturze"></div>
+      <div class="row">
+        <button id="rPlayLo" class="ghost">▶ najniższy</button>
+        <button id="rPlayHi" class="ghost">▶ najwyższy</button>
+        <button id="rAgain" class="ghost">Powtórz test</button>
+      </div>
+      <p class="note-small">Typ głosu to tylko podpowiedź na podstawie skali. Prawdziwą ocenę głosu robi pedagog (barwa, przejścia rejestrów). Typowe skale głosów do weryfikacji przez Monikę.</p>
+    </div>
+  </section>
+
+  <!-- KAMERTON -->
+  <section id="v-fork" class="view" hidden>
+    <h1>Kamerton</h1>
+    <button id="forkBtn" class="fork" aria-pressed="false">
+      <svg viewBox="0 0 64 120" aria-hidden="true"><path d="M20 8v52a12 12 0 0 0 24 0V8" fill="none" stroke="currentColor" stroke-width="7" stroke-linecap="round"/><path d="M32 72v40" stroke="currentColor" stroke-width="7" stroke-linecap="round"/></svg>
+      <b>a¹</b><span id="forkHz">440 Hz</span><small id="forkState">Dotknij, aby zagrać</small>
+    </button>
+    <div class="row">
+      <span class="seg" id="a4Seg">
+        <button data-v="440" class="on">440 Hz</button>
+        <button data-v="442">442 Hz</button>
+      </span>
+    </div>
+    <div class="row">
+      <label class="seg-label">Brzmienie
+        <span class="seg" id="timbreSeg">
+          <button data-v="sine" class="on">Czyste</button>
+          <button data-v="piano">Fortepian</button>
+        </span>
+      </label>
+    </div>
+    <p class="note-small">440 Hz to standard. 442 Hz stroi wiele orkiestr i chórów. Ustawienie zmienia też klawiaturę i monitor intonacji.</p>
+  </section>
+
+  <!-- METRONOM -->
+  <section id="v-metro" class="view" hidden>
+    <h1>Metronom</h1>
+    <div class="beats" id="beats"></div>
+    <div class="bpm">
+      <button id="bpmMinus" class="round" aria-label="Wolniej">−</button>
+      <div><b id="bpmVal">80</b><small id="tempoName">Andante</small></div>
+      <button id="bpmPlus" class="round" aria-label="Szybciej">+</button>
+    </div>
+    <input id="bpmRange" type="range" min="30" max="240" value="80" aria-label="Tempo">
+    <div class="row">
+      <button id="metroBtn" class="primary big">Start</button>
+      <button id="tapBtn" class="ghost">Tap</button>
+    </div>
+    <div class="row">
+      <label class="seg-label">Metrum
+        <span class="seg" id="meterSeg">
+          <button data-v="2">2/4</button>
+          <button data-v="3">3/4</button>
+          <button data-v="4" class="on">4/4</button>
+          <button data-v="6">6/8</button>
+        </span>
+      </label>
+    </div>
+  </section>
+</main>
+
+<!-- KLAWIATURA -->
+<div id="drawer" class="drawer">
+  <button id="drawerBtn" class="drawer-tab" aria-expanded="false">
+    <svg viewBox="0 0 24 24" width="18" height="18" aria-hidden="true"><path fill="currentColor" d="M3 4h18v16H3zm2 2v12h2v-5h1V6zm4 0v7h1v5h2v-5h1V6zm6 0v7h1v5h2V6z"/></svg>
+    Klawiatura <span class="chev">▲</span>
+  </button>
+  <div class="drawer-body">
+    <div class="piano-bar">
+      <button id="octDown" class="mini" aria-label="Oktawa niżej">◀</button>
+      <span id="octLbl">c – c³</span>
+      <button id="octUp" class="mini" aria-label="Oktawa wyżej">▶</button>
+      <label class="chk"><input id="labelsChk" type="checkbox" checked> nazwy</label>
+    </div>
+    <div id="piano" class="piano"></div>
+  </div>
+</div>
+
+<nav class="tabs">
+  <button data-v="monitor" class="on"><svg viewBox="0 0 24 24"><path d="M2 14c3 0 3-6 6-6s3 10 6 10 3-8 6-8h2" fill="none" stroke="currentColor" stroke-width="2"/></svg>Intonacja</button>
+  <button data-v="range"><svg viewBox="0 0 24 24"><path d="M4 20V10M9 20V6M14 20V12M19 20V3" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>Skala głosu</button>
+  <button data-v="fork"><svg viewBox="0 0 24 24"><path d="M8 2v9a4 4 0 0 0 8 0V2M12 15v7" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg>Kamerton</button>
+  <button data-v="metro"><svg viewBox="0 0 24 24"><path d="M9 2h6l4 20H5zM12 16l5-9" fill="none" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/></svg>Metronom</button>
+</nav>
+
+<!-- USTAWIENIA -->
+<div id="sheet" class="sheet" hidden>
+  <div class="sheet-card" role="dialog" aria-label="Ustawienia">
+    <h2>Ustawienia</h2>
+    <label class="seg-label">Nazwy nut
+      <span class="seg" id="nameSeg">
+        <button data-v="pl" class="on">Polskie (a¹, h)</button>
+        <button data-v="int">Międzynar. (A4, B)</button>
+      </span>
+    </label>
+    <p class="note-small">Mikrofon działa tylko na stronie https. Na iPhonie wyłącz tryb cichy, inaczej nie usłyszysz dźwięków.</p>
+    <button id="sheetClose" class="primary">Gotowe</button>
+  </div>
+</div>
+
+<i id="probeMute" class="probe" style="color:var(--mute)"></i><i id="probeLine" class="probe" style="color:var(--line)"></i>
+<div id="toast" class="toast" hidden></div>
+<script src="app.js"></script>
+</body>
+</html>
