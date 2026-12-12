@@ -18,7 +18,7 @@ const S = {
   labels: store.get('labels', true),
   range: store.get('range', null)
 };
-const TOL = { easy: [15, 30], strict: [5, 12] }; // [zielony, żółty] w centach – do weryfikacji przez Monikę
+const TOL = { easy: [15, 30], strict: [5, 12] }; // [trafione (niebieski), blisko (jasnoniebieski)] w centach – do weryfikacji przez Monikę
 
 const $ = id => document.getElementById(id);
 const toast = (msg, ms = 3500) => { const t = $('toast'); t.textContent = msg; t.hidden = false; clearTimeout(toast.h); toast.h = setTimeout(() => t.hidden = true, ms); };
@@ -448,7 +448,7 @@ function drawGraph(force) {
   if (!drawGraph.col || force) drawGraph.col = [getComputedStyle($('probeMute')).color, getComputedStyle($('probeLine')).color];
   const [ink, line] = drawGraph.col;
   g2.clearRect(0, 0, W, H);
-  g2.font = '12px Figtree, system-ui, sans-serif'; g2.textBaseline = 'middle';
+  g2.font = '12px "Schibsted Grotesk", system-ui, sans-serif'; g2.textBaseline = 'middle';
   for (let m = Math.ceil(view.lo); m <= Math.floor(view.hi); m++) {
     const yy = y(m);
     g2.fillStyle = isBlack(m) ? 'rgba(127,127,127,.10)' : 'rgba(127,127,127,0)';
@@ -468,7 +468,7 @@ function drawGraph(force) {
     if (prev) {
       const c = Math.round((p.m - Math.round(p.m)) * 100);
       const [gT, yT] = TOL[S.tol], a = Math.abs(c);
-      g2.strokeStyle = a <= gT ? '#1fa463' : a <= yT ? '#e9a800' : '#e0453a';
+      g2.strokeStyle = a <= gT ? '#4f6bff' : a <= yT ? '#8c9dff' : '#ff7a1a';
       g2.beginPath(); g2.moveTo(prev.x, prev.y); g2.lineTo(x, yy); g2.stroke();
     }
     prev = { x, y: yy };
