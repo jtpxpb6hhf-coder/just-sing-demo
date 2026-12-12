@@ -328,16 +328,25 @@ async function micStart() {
   } catch (e) {
     toast('Brak dostępu do mikrofonu. Zezwól na mikrofon w ustawieniach przeglądarki i spróbuj ponownie.', 6000); return false;
   }
-  const src = c.createMediaStreamSource(mic.stream);
-  const hp = c.createBiquadFilter(); hp.type = 'highpass'; hp.frequency.value = 55;
-  mic.an = c.createAnalyser(); mic.an.fftSize = 2048;
-  src.connect(hp).connect(mic.an);
-  mic.buf = new Float32Array(mic.an.fftSize);
-  mic.on = true; mic.recent = []; keepAwake(true);
+  wireMic(c);
+  mic.stream.getAudioTracks().forEach(t => t.addEventListener('ended', () => { if (mic.on) { micStop(); toast('Mikrofon został wyłączony przez system. Włącz go ponownie.', 5000); } }));
+  mic.on = true; mic.recent = []; mic.zeroSince = 0; keepAwake(true);
   loop();
   document.querySelectorAll('[data-mic]').forEach(b => b.classList.add('stop'));
   $('micBtn').textContent = 'Wyłącz mikrofon'; $('micBtn').classList.add('stop');
   return true;
+}
+// Węzły trzymamy w obiekcie mic: niektóre przeglądarki (Safari) potrafią „posprzątać”
+// nieprzypisane źródło mikrofonu i analiza dostaje wtedy samą ciszę.
+function wireMic(c) {
+  try { if (mic.src) mic.src.disconnect(); } catch {}
+  mic.src = c.createMediaStreamSource(mic.stream);
+  mic.hp = c.createBiquadFilter(); mic.hp.type = 'highpass'; mic.hp.frequency.value = 55;
+  mic.an = c.createAnalyser(); mic.an.fftSize = 2048;
+  mic.src.connect(mic.hp).connect(mic.an);
+  // cichy odpływ do wyjścia – w Safari graf bez połączenia z wyjściem bywa wstrzymywany
+  mic.sink = c.createGain(); mic.sink.gain.value = 0; mic.an.connect(mic.sink).connect(c.destination);
+  mic.buf = new Float32Array(mic.an.fftSize);
 }
 function micStop() {
   mic.on = false; cancelAnimationFrame(mic.raf);
@@ -349,7 +358,20 @@ function micStop() {
 }
 function loop() {
   if (!mic.on) return;
+  mic.raf = requestAnimationFrame(loop); // zawsze planuj następną klatkę, nawet gdy coś pójdzie nie tak
+  try { analyse(); } catch (e) { console.error(e); }
+}
+let lastAnalysis = 0;
+function analyse() {
+  const now = performance.now();
+  if (now - lastAnalysis < 30) return; // ok. 30 pomiarów na sekundę wystarcza i oszczędza baterię
+  lastAnalysis = now;
+  if (ctx.state !== 'running') ctx.resume(); // iOS potrafi wstrzymać dźwięk (np. po powiadomieniu)
   mic.an.getFloatTimeDomainData(mic.buf);
+  // strażnik: jeśli przez 1,5 s przychodzą same zera, podłącz mikrofon na nowo
+  let silent = true; for (let i = 0; i < mic.buf.length; i += 16) if (mic.buf[i] !== 0) { silent = false; break; }
+  if (silent) { if (!mic.zeroSince) mic.zeroSince = now; else if (now - mic.zeroSince > 1500) { mic.zeroSince = 0; wireMic(ctx); } }
+  else mic.zeroSince = 0;
   const r = yin(mic.buf, ctx.sampleRate);
   let midi = null;
   if (r && r.hz > 60 && r.hz < 1400) {
@@ -360,13 +382,11 @@ function loop() {
     const med = sorted[Math.floor(sorted.length / 2)];
     midi = Math.abs(m - med) > 1 ? med : m;
   } else mic.recent = [];
-  const now = performance.now();
   mic.hist.push({ t: now, m: midi });
   while (mic.hist.length && now - mic.hist[0].t > 8000) mic.hist.shift();
   showPitch(midi);
-  mic.listeners.forEach(f => f(midi));
+  mic.listeners.forEach(f => { try { f(midi); } catch (e) { console.error(e); } });
   drawGraph();
-  mic.raf = requestAnimationFrame(loop);
 }
 
 /* ---------- monitor intonacji ---------- */
@@ -411,6 +431,7 @@ function sizeGraph() {
   drawGraph(true);
 }
 new ResizeObserver(sizeGraph).observe(cv);
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change', () => { drawGraph.col = null; drawGraph(true); });
 function drawGraph(force) {
   if (!g2 || $('v-monitor').hidden) return;
   const W = cv.clientWidth, H = cv.clientHeight, now = performance.now();
@@ -418,13 +439,14 @@ function drawGraph(force) {
   const vals = mic.hist.filter(p => p.m != null).map(p => p.m);
   if (vals.length) {
     const last = vals[vals.length - 1];
-    const lo = Math.min(...vals.slice(-120)), hi = Math.max(...vals.slice(-120));
+    const tail = vals.slice(-120); let lo = tail[0], hi = tail[0]; for (const v of tail) { if (v < lo) lo = v; if (v > hi) hi = v; }
     let tlo = Math.min(lo - 2, last - 6), thi = Math.max(hi + 2, last + 6);
     if (thi - tlo > 24) { tlo = last - 12; thi = last + 12; }
     view.lo += (tlo - view.lo) * 0.08; view.hi += (thi - view.hi) * 0.08;
   }
   const y = m => H - (m - view.lo) / (view.hi - view.lo) * H;
-  const ink = getComputedStyle($('probeMute')).color, line = getComputedStyle($('probeLine')).color;
+  if (!drawGraph.col || force) drawGraph.col = [getComputedStyle($('probeMute')).color, getComputedStyle($('probeLine')).color];
+  const [ink, line] = drawGraph.col;
   g2.clearRect(0, 0, W, H);
   g2.font = '12px Figtree, system-ui, sans-serif'; g2.textBaseline = 'middle';
   for (let m = Math.ceil(view.lo); m <= Math.floor(view.hi); m++) {
